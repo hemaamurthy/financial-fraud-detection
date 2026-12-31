@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fraud Detection System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔍 Fraud Detection System</h1>
+            <p class="subtitle">AI-Powered Transaction Fraud Detection</p>
+        </header>
+
+        <!-- Status Banner -->
+        <div id="status-banner" class="status-banner {% if is_trained %}success{% else %}warning{% endif %}">
+            <span id="status-text">
+                {% if is_trained %}
+                    ✅ Models loaded and ready for predictions
+                {% else %}
+                    ⚠️ Models not loaded. Please train or load models first.
+                {% endif %}
+            </span>
+        </div>
+
+        <!-- Model Controls -->
+        <section class="card">
+            <h2>Model Management</h2>
+            <div class="button-group">
+                <button id="train-btn" class="btn btn-primary" onclick="trainModels()">
+                    🎯 Train Models
+                </button>
+                <button id="load-btn" class="btn btn-secondary" onclick="loadModels()">
+                    📂 Load Models
+                </button>
+            </div>
+            <div id="training-progress" class="progress-container hidden">
+                <div class="progress-bar">
+                    <div class="progress-fill"></div>
+                </div>
+                <p class="progress-text">Training in progress... This may take several minutes.</p>
+            </div>
+        </section>
+
+        <!-- Prediction Form -->
+        <section class="card">
+            <h2>Fraud Prediction</h2>
+            <form id="prediction-form" onsubmit="submitPrediction(event)">
+                <div class="form-group">
+                    <label for="model-select">Select Model:</label>
+                    <select id="model-select" name="model" class="form-control">
+                        <option value="random_forest">Random Forest</option>
+                        <option value="gradient_boosting">Gradient Boosting</option>
+                        <option value="logistic_regression">Logistic Regression</option>
+                        <option value="isolation_forest">Isolation Forest</option>
+                    </select>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="TransactionAmt">Transaction Amount ($):</label>
+                        <input type="number" id="TransactionAmt" name="TransactionAmt" 
+                               class="form-control" step="0.01" value="150.00" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="card1">Card ID:</label>
+                        <input type="number" id="card1" name="card1" 
+                               class="form-control" value="10000" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="card2">Card Info 2:</label>
+                        <input type="number" id="card2" name="card2" 
+                               class="form-control" step="0.01" value="100">
+                    </div>
+                    <div class="form-group">
+                        <label for="card3">Card Info 3:</label>
+                        <input type="number" id="card3" name="card3" 
+                               class="form-control" step="0.01" value="150">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="card5">Card Info 5:</label>
+                        <input type="number" id="card5" name="card5" 
+                               class="form-control" step="0.01" value="226">
+                    </div>
+                    <div class="form-group">
+                        <label for="addr1">Billing Address 1:</label>
+                        <input type="number" id="addr1" name="addr1" 
+                               class="form-control" step="0.01" value="315">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="addr2">Billing Address 2:</label>
+                        <input type="number" id="addr2" name="addr2" 
+                               class="form-control" step="0.01" value="87">
+                    </div>
+                    <div class="form-group">
+                        <label for="dist1">Distance 1:</label>
+                        <input type="number" id="dist1" name="dist1" 
+                               class="form-control" step="0.01" value="0">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="TransactionDT">Transaction Time (seconds from reference):</label>
+                    <input type="number" id="TransactionDT" name="TransactionDT" 
+                           class="form-control" value="86400">
+                </div>
+
+                <p class="form-note">
+                    Note: The model uses many more features internally. Missing features will be imputed with median values.
+                </p>
+
+                <div class="button-row">
+                    <button type="submit" class="btn btn-success" id="predict-btn">
+                        🔎 Check for Fraud
+                    </button>
+                    <button type="button" class="btn btn-primary" id="compare-btn" onclick="compareAllModels()">
+                        📊 Compare All Models
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Prediction Result -->
+        <section id="result-section" class="card hidden">
+            <h2>Prediction Result</h2>
+            <div id="prediction-result" class="result-container">
+                <!-- Result will be inserted here -->
+            </div>
+        </section>
+
+        <!-- Model Comparison Result -->
+        <section id="comparison-section" class="card hidden">
+            <h2>Model Comparison</h2>
+            <div id="comparison-result" class="comparison-container">
+                <!-- Comparison will be inserted here -->
+            </div>
+        </section>
+
+        <!-- CSV Upload Section -->
+        <section class="card">
+            <h2>📁 Batch Prediction (CSV Upload)</h2>
+            <p class="form-note">Upload a CSV file with transaction data (e.g., test_transaction.csv from IEEE-CIS dataset)</p>
+            
+            <form id="csv-upload-form" onsubmit="uploadCSV(event)">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="csv-model-select">Select Model:</label>
+                        <select id="csv-model-select" name="model" class="form-control">
+                            <option value="random_forest">Random Forest</option>
+                            <option value="gradient_boosting">Gradient Boosting</option>
+                            <option value="logistic_regression">Logistic Regression</option>
+                            <option value="isolation_forest">Isolation Forest</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="compare-all-check">
+                            <input type="checkbox" id="compare-all-check" name="compare_all">
+                            Compare All Models
+                        </label>
+                    </div>
+                </div>
+
+                <div class="file-upload-area" id="file-upload-area">
+                    <input type="file" id="csv-file" name="file" accept=".csv" class="file-input" onchange="handleFileSelect(event)">
+                    <div class="file-upload-content">
+                        <span class="file-icon">📄</span>
+                        <p>Drag & drop a CSV file here, or click to select</p>
+                        <p class="file-name" id="selected-file-name"></p>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-success btn-block" id="upload-btn">
+                    🚀 Analyze CSV File
+                </button>
+            </form>
+
+            <div id="csv-progress" class="progress-container hidden">
+                <div class="progress-bar">
+                    <div class="progress-fill"></div>
+                </div>
+                <p class="progress-text">Processing transactions...</p>
+            </div>
+        </section>
+
+        <!-- CSV Results Section -->
+        <section id="csv-results-section" class="card hidden">
+            <h2>📊 Batch Prediction Results</h2>
+            <div id="csv-summary" class="csv-summary">
+                <!-- Summary will be inserted here -->
+            </div>
+            <div class="table-container">
+                <table id="csv-results-table" class="results-table">
+                    <thead>
+                        <tr id="csv-table-header">
+                            <!-- Headers will be inserted here -->
+                        </tr>
+                    </thead>
+                    <tbody id="csv-table-body">
+                        <!-- Results will be inserted here -->
+                    </tbody>
+                </table>
+            </div>
+            <div class="button-group">
+                <button class="btn btn-secondary" onclick="downloadResults()">
+                    📥 Download Results (CSV)
+                </button>
+            </div>
+        </section>
+
+        <!-- Feature Importance -->
+        <section class="card">
+            <h2>Feature Importance</h2>
+            <div class="button-group">
+                <button class="btn btn-secondary" onclick="getFeatureImportance()">
+                    📊 Show Feature Importance
+                </button>
+            </div>
+            <div id="feature-importance" class="feature-list hidden">
+                <!-- Feature importance will be inserted here -->
+            </div>
+        </section>
+
+        <!-- API Documentation -->
+        <section class="card">
+            <h2>API Endpoints</h2>
+            <div class="api-docs">
+                <div class="api-endpoint">
+                    <span class="method post">POST</span>
+                    <code>/api/train</code>
+                    <p>Train all fraud detection models</p>
+                </div>
+                <div class="api-endpoint">
+                    <span class="method post">POST</span>
+                    <code>/api/load</code>
+                    <p>Load pre-trained models</p>
+                </div>
+                <div class="api-endpoint">
+                    <span class="method post">POST</span>
+                    <code>/api/predict</code>
+                    <p>Predict fraud for a single transaction</p>
+                </div>
+                <div class="api-endpoint">
+                    <span class="method post">POST</span>
+                    <code>/api/predict/batch</code>
+                    <p>Predict fraud for multiple transactions</p>
+                </div>
+                <div class="api-endpoint">
+                    <span class="method get">GET</span>
+                    <code>/api/models</code>
+                    <p>Get available models and status</p>
+                </div>
+                <div class="api-endpoint">
+                    <span class="method get">GET</span>
+                    <code>/api/feature-importance</code>
+                    <p>Get feature importance rankings</p>
+                </div>
+                <div class="api-endpoint">
+                    <span class="method get">GET</span>
+                    <code>/api/features</code>
+                    <p>Get list of model features</p>
+                </div>
+                <div class="api-endpoint">
+                    <span class="method get">GET</span>
+                    <code>/health</code>
+                    <p>Health check endpoint</p>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            <p>Fraud Detection System | Built with Flask & scikit-learn</p>
+        </footer>
+    </div>
+
+    <script>
+        // Train models
+        async function trainModels() {
+            const btn = document.getElementById('train-btn');
+            const progress = document.getElementById('training-progress');
+            
+            btn.disabled = true;
+            btn.textContent = 'Training...';
+            progress.classList.remove('hidden');
+            
+            try {
+                const response = await fetch('/api/train', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus(true, '✅ Models trained successfully!');
+                    showNotification('Models trained and saved!', 'success');
+                    console.log('Training results:', data.results);
+                } else {
+                    showNotification('Training failed: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🎯 Train Models';
+                progress.classList.add('hidden');
+            }
+        }
+
+        // Load models
+        async function loadModels() {
+            const btn = document.getElementById('load-btn');
+            btn.disabled = true;
+            btn.textContent = 'Loading...';
+            
+            try {
+                const response = await fetch('/api/load', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus(true, '✅ Models loaded: ' + data.models.join(', '));
+                    showNotification('Models loaded successfully!', 'success');
+                } else {
+                    showNotification('Load failed: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '📂 Load Models';
+            }
+        }
+
+        // Submit prediction
+        async function submitPrediction(event) {
+            event.preventDefault();
+            
+            const form = document.getElementById('prediction-form');
+            const formData = new FormData(form);
+            const model = formData.get('model');
+            
+            const transaction = {};
+            for (let [key, value] of formData.entries()) {
+                if (key !== 'model') {
+                    transaction[key] = parseFloat(value) || 0;
+                }
+            }
+            
+            const btn = document.getElementById('predict-btn');
+            btn.disabled = true;
+            btn.textContent = 'Analyzing...';
+            
+            try {
+                const response = await fetch('/api/predict', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        model: model,
+                        transaction: transaction
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayResult(data.prediction);
+                } else {
+                    showNotification('Prediction failed: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🔎 Check for Fraud';
+            }
+        }
+
+        // Display prediction result
+        function displayResult(prediction) {
+            const section = document.getElementById('result-section');
+            const container = document.getElementById('prediction-result');
+            
+            // Hide comparison section
+            document.getElementById('comparison-section').classList.add('hidden');
+            
+            const riskClass = prediction.risk_level.toLowerCase();
+            const fraudClass = prediction.is_fraud ? 'fraud' : 'safe';
+            
+            container.innerHTML = `
+                <div class="result-card ${fraudClass}">
+                    <div class="result-icon">
+                        ${prediction.is_fraud ? '⚠️' : '✅'}
+                    </div>
+                    <div class="result-main">
+                        <h3>${prediction.is_fraud ? 'FRAUD DETECTED' : 'TRANSACTION SAFE'}</h3>
+                        <p class="probability">Fraud Probability: ${(prediction.fraud_probability * 100).toFixed(2)}%</p>
+                    </div>
+                </div>
+                <div class="result-details">
+                    <div class="detail-item">
+                        <span class="label">Risk Level:</span>
+                        <span class="value risk-${riskClass}">${prediction.risk_level}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="label">Model Used:</span>
+                        <span class="value">${prediction.model_used.replace('_', ' ')}</span>
+                    </div>
+                </div>
+            `;
+            
+            section.classList.remove('hidden');
+            section.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // Compare all models
+        async function compareAllModels() {
+            const form = document.getElementById('prediction-form');
+            const formData = new FormData(form);
+            
+            const transaction = {};
+            for (let [key, value] of formData.entries()) {
+                if (key !== 'model') {
+                    transaction[key] = parseFloat(value) || 0;
+                }
+            }
+            
+            const btn = document.getElementById('compare-btn');
+            btn.disabled = true;
+            btn.textContent = 'Comparing...';
+            
+            try {
+                const response = await fetch('/api/predict/compare', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ transaction: transaction })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayComparison(data);
+                } else {
+                    showNotification('Comparison failed: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '📊 Compare All Models';
+            }
+        }
+
+        // Display model comparison
+        function displayComparison(data) {
+            const section = document.getElementById('comparison-section');
+            const container = document.getElementById('comparison-result');
+            
+            // Hide single result section
+            document.getElementById('result-section').classList.add('hidden');
+            
+            const { comparison, consensus } = data;
+            const models = Object.entries(comparison).sort((a, b) => 
+                (b[1].fraud_probability || 0) - (a[1].fraud_probability || 0)
+            );
+            
+            const consensusClass = consensus.majority_fraud ? 'fraud' : 'safe';
+            
+            let html = `
+                <div class="consensus-card ${consensusClass}">
+                    <div class="consensus-icon">
+                        ${consensus.majority_fraud ? '⚠️' : '✅'}
+                    </div>
+                    <div class="consensus-main">
+                        <h3>CONSENSUS: ${consensus.majority_fraud ? 'LIKELY FRAUD' : 'LIKELY SAFE'}</h3>
+                        <p>${consensus.fraud_votes} of ${consensus.total_models} models detected fraud</p>
+                        <p class="highest-prob">Highest probability: ${(consensus.highest_probability * 100).toFixed(2)}% (${consensus.highest_probability_model?.replace(/_/g, ' ')})</p>
+                    </div>
+                </div>
+                <div class="comparison-grid">
+            `;
+            
+            for (const [modelName, result] of models) {
+                if (result.error) {
+                    html += `
+                        <div class="model-card error">
+                            <h4>${modelName.replace(/_/g, ' ')}</h4>
+                            <p class="error-text">${result.error}</p>
+                        </div>
+                    `;
+                } else {
+                    const prob = result.fraud_probability * 100;
+                    const barWidth = Math.max(5, prob);
+                    const cardClass = result.is_fraud ? 'fraud' : 'safe';
+                    
+                    html += `
+                        <div class="model-card ${cardClass}">
+                            <h4>${modelName.replace(/_/g, ' ')}</h4>
+                            <div class="prob-bar-container">
+                                <div class="prob-bar" style="width: ${barWidth}%"></div>
+                            </div>
+                            <div class="model-stats">
+                                <span class="prob-value">${prob.toFixed(2)}%</span>
+                                <span class="verdict ${cardClass}">${result.is_fraud ? 'FRAUD' : 'SAFE'}</span>
+                                <span class="risk-badge risk-${result.risk_level.toLowerCase()}">${result.risk_level}</span>
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+            
+            html += '</div>';
+            container.innerHTML = html;
+            
+            section.classList.remove('hidden');
+            section.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // Get feature importance
+        async function getFeatureImportance() {
+            const model = document.getElementById('model-select').value;
+            
+            try {
+                const response = await fetch(`/api/feature-importance?model=${model}&top_n=15`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayFeatureImportance(data.feature_importance);
+                } else {
+                    showNotification('Failed to get feature importance: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            }
+        }
+
+        // Display feature importance
+        function displayFeatureImportance(features) {
+            const container = document.getElementById('feature-importance');
+            
+            if (features.length === 0) {
+                container.innerHTML = '<p>Feature importance not available for this model.</p>';
+            } else {
+                const maxImportance = Math.max(...features.map(f => f.importance));
+                
+                container.innerHTML = features.map(f => `
+                    <div class="feature-item">
+                        <span class="feature-name">${f.feature}</span>
+                        <div class="feature-bar-container">
+                            <div class="feature-bar" style="width: ${(f.importance / maxImportance) * 100}%"></div>
+                        </div>
+                        <span class="feature-value">${f.importance.toFixed(4)}</span>
+                    </div>
+                `).join('');
+            }
+            
+            container.classList.remove('hidden');
+        }
+
+        // Update status banner
+        function updateStatus(isReady, message) {
+            const banner = document.getElementById('status-banner');
+            const text = document.getElementById('status-text');
+            
+            banner.className = 'status-banner ' + (isReady ? 'success' : 'warning');
+            text.textContent = message;
+        }
+
+        // Show notification
+        function showNotification(message, type) {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.classList.add('fade-out');
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+
+        // Check model status on page load
+        async function checkStatus() {
+            try {
+                const response = await fetch('/api/models');
+                const data = await response.json();
+                
+                if (data.is_trained) {
+                    updateStatus(true, `✅ Models loaded: ${data.models.join(', ')}`);
+                }
+            } catch (error) {
+                console.error('Status check failed:', error);
+            }
+        }
+
+        // ============ CSV Upload Functions ============
+
+        // Store results for download
+        let csvResults = null;
+
+        // Handle file selection
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            const fileNameEl = document.getElementById('selected-file-name');
+            const uploadArea = document.getElementById('file-upload-area');
+            
+            if (file) {
+                fileNameEl.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+                uploadArea.classList.add('file-selected');
+            } else {
+                fileNameEl.textContent = '';
+                uploadArea.classList.remove('file-selected');
+            }
+        }
+
+        // Upload and process CSV
+        async function uploadCSV(event) {
+            event.preventDefault();
+            
+            const fileInput = document.getElementById('csv-file');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                showNotification('Please select a CSV file', 'error');
+                return;
+            }
+            
+            const model = document.getElementById('csv-model-select').value;
+            const compareAll = document.getElementById('compare-all-check').checked;
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('model', model);
+            formData.append('compare_all', compareAll);
+            
+            const btn = document.getElementById('upload-btn');
+            const progress = document.getElementById('csv-progress');
+            
+            btn.disabled = true;
+            btn.textContent = 'Processing...';
+            progress.classList.remove('hidden');
+            
+            try {
+                const response = await fetch('/api/predict/csv', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    csvResults = data;
+                    displayCSVResults(data, compareAll);
+                    showNotification(`Processed ${data.total_transactions} transactions`, 'success');
+                } else {
+                    showNotification('Processing failed: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showNotification('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🚀 Analyze CSV File';
+                progress.classList.add('hidden');
+            }
+        }
+
+        // Display CSV results
+        function displayCSVResults(data, compareAll) {
+            const section = document.getElementById('csv-results-section');
+            const summary = document.getElementById('csv-summary');
+            const tableHeader = document.getElementById('csv-table-header');
+            const tableBody = document.getElementById('csv-table-body');
+            
+            // Summary
+            const fraudClass = data.fraud_detected > 0 ? 'has-fraud' : 'no-fraud';
+            summary.innerHTML = `
+                <div class="summary-stats ${fraudClass}">
+                    <div class="stat-item">
+                        <span class="stat-value">${data.total_transactions}</span>
+                        <span class="stat-label">Total Transactions</span>
+                    </div>
+                    <div class="stat-item fraud-stat">
+                        <span class="stat-value">${data.fraud_detected}</span>
+                        <span class="stat-label">Fraud Detected</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${data.fraud_rate}%</span>
+                        <span class="stat-label">Fraud Rate</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${data.errors}</span>
+                        <span class="stat-label">Errors</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value">${compareAll ? 'All Models' : data.model_used.replace(/_/g, ' ')}</span>
+                        <span class="stat-label">Model Used</span>
+                    </div>
+                </div>
+            `;
+            
+            // Table headers
+            if (compareAll) {
+                tableHeader.innerHTML = `
+                    <th>Transaction ID</th>
+                    <th>Consensus</th>
+                    <th>Votes</th>
+                    <th>Avg Probability</th>
+                    <th>RF</th>
+                    <th>GB</th>
+                    <th>LR</th>
+                    <th>IF</th>
+                `;
+            } else {
+                tableHeader.innerHTML = `
+                    <th>Transaction ID</th>
+                    <th>Fraud</th>
+                    <th>Probability</th>
+                    <th>Risk Level</th>
+                    <th>Model</th>
+                `;
+            }
+            
+            // Table rows (limit to first 100 for performance)
+            const displayResults = data.predictions.slice(0, 100);
+            
+            tableBody.innerHTML = displayResults.map(r => {
+                if (r.error) {
+                    return `<tr class="error-row">
+                        <td>${r.transaction_id}</td>
+                        <td colspan="${compareAll ? 7 : 4}">${r.error}</td>
+                    </tr>`;
+                }
+                
+                if (compareAll) {
+                    const models = r.models || {};
+                    const consensusClass = r.consensus_is_fraud ? 'fraud' : 'safe';
+                    return `<tr class="${consensusClass}-row">
+                        <td>${r.transaction_id}</td>
+                        <td class="${consensusClass}">${r.consensus_is_fraud ? '⚠️ FRAUD' : '✅ SAFE'}</td>
+                        <td>${r.consensus_fraud_votes}/${r.consensus_total_models}</td>
+                        <td>${(r.average_probability * 100).toFixed(1)}%</td>
+                        <td class="${models.random_forest?.is_fraud ? 'fraud' : 'safe'}">${(models.random_forest?.fraud_probability * 100 || 0).toFixed(1)}%</td>
+                        <td class="${models.gradient_boosting?.is_fraud ? 'fraud' : 'safe'}">${(models.gradient_boosting?.fraud_probability * 100 || 0).toFixed(1)}%</td>
+                        <td class="${models.logistic_regression?.is_fraud ? 'fraud' : 'safe'}">${(models.logistic_regression?.fraud_probability * 100 || 0).toFixed(1)}%</td>
+                        <td class="${models.isolation_forest?.is_fraud ? 'fraud' : 'safe'}">${(models.isolation_forest?.fraud_probability * 100 || 0).toFixed(1)}%</td>
+                    </tr>`;
+                } else {
+                    const rowClass = r.is_fraud ? 'fraud' : 'safe';
+                    return `<tr class="${rowClass}-row">
+                        <td>${r.transaction_id}</td>
+                        <td class="${rowClass}">${r.is_fraud ? '⚠️ FRAUD' : '✅ SAFE'}</td>
+                        <td>${(r.fraud_probability * 100).toFixed(2)}%</td>
+                        <td class="risk-${r.risk_level.toLowerCase()}">${r.risk_level}</td>
+                        <td>${r.model_used.replace(/_/g, ' ')}</td>
+                    </tr>`;
+                }
+            }).join('');
+            
+            if (data.predictions.length > 100) {
+                tableBody.innerHTML += `<tr><td colspan="${compareAll ? 8 : 5}" class="more-rows">... and ${data.predictions.length - 100} more transactions. Download CSV for full results.</td></tr>`;
+            }
+            
+            section.classList.remove('hidden');
+            section.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // Download results as CSV
+        function downloadResults() {
+            if (!csvResults || !csvResults.predictions) {
+                showNotification('No results to download', 'error');
+                return;
+            }
+            
+            const predictions = csvResults.predictions;
+            const compareAll = predictions[0]?.models !== undefined;
+            
+            let csvContent = '';
+            
+            if (compareAll) {
+                csvContent = 'transaction_id,consensus_is_fraud,fraud_votes,average_probability,rf_probability,gb_probability,lr_probability,if_probability\n';
+                predictions.forEach(r => {
+                    if (!r.error) {
+                        const models = r.models || {};
+                        csvContent += `${r.transaction_id},${r.consensus_is_fraud},${r.consensus_fraud_votes}/${r.consensus_total_models},${r.average_probability},${models.random_forest?.fraud_probability || ''},${models.gradient_boosting?.fraud_probability || ''},${models.logistic_regression?.fraud_probability || ''},${models.isolation_forest?.fraud_probability || ''}\n`;
+                    }
+                });
+            } else {
+                csvContent = 'transaction_id,is_fraud,fraud_probability,risk_level,model\n';
+                predictions.forEach(r => {
+                    if (!r.error) {
+                        csvContent += `${r.transaction_id},${r.is_fraud},${r.fraud_probability},${r.risk_level},${r.model_used}\n`;
+                    }
+                });
+            }
+            
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'fraud_detection_results.csv';
+            a.click();
+            window.URL.revokeObjectURL(url);
+        }
+
+        // Drag and drop support
+        const uploadArea = document.getElementById('file-upload-area');
+        
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            uploadArea?.addEventListener(eventName, preventDefaults, false);
+        });
+        
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadArea?.addEventListener(eventName, () => uploadArea.classList.add('drag-over'), false);
+        });
+        
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadArea?.addEventListener(eventName, () => uploadArea.classList.remove('drag-over'), false);
+        });
+        
+        uploadArea?.addEventListener('drop', (e) => {
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                document.getElementById('csv-file').files = files;
+                handleFileSelect({ target: { files } });
+            }
+        });
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', checkStatus);
+    </script>
+</body>
+</html>
